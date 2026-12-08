@@ -11,8 +11,12 @@ import logging
 import sys
 import time
 
+from pathlib import Path
+
 from .config import CampusConfig, Settings
 from .pfsense.base import PfSenseClient
+from .pfsense.nexus import NexusStates
+from .security import pfsense_verify
 from .sessions import ArpCache, CampusLock, SessionStore
 
 log = logging.getLogger("portal.authz")
@@ -40,6 +44,28 @@ class AuthorizationService:
         self._factory = client_factory
         self.store = SessionStore(redis, settings.session_ttl)
         self._arp = ArpCache(redis, settings.arp_cache_ttl)
+        self._nexus: dict[str, NexusStates] = {}
+
+    def nexus_for(self, campus: CampusConfig) -> NexusStates | None:
+        """Client Nexus du campus, si son adresse et son mot de passe sont
+        configures. Garde en memoire (il conserve son jeton de session)."""
+        if not campus.nexus_url:
+            return None
+        pw_file = Path(self._settings.secrets_dir) / f"nexus-password-{campus.id}"
+        if not pw_file.is_file():
+            return None
+        key = f"{campus.id}|{campus.nexus_url}|{campus.nexus_device}"
+        if key not in self._nexus:
+            s = self._settings
+            # certificat epingle propre a Nexus (<campus>-nexus.pem), sinon
+            # celui du pfSense (<campus>.pem), sinon reglages generaux
+            verify = pfsense_verify(f"{campus.id}-nexus", s.pfsense_certs_dir, "", False) \
+                or pfsense_verify(campus.id, s.pfsense_certs_dir,
+                                  s.pfsense_ca_bundle, s.pfsense_verify_tls)
+            self._nexus[key] = NexusStates(
+                campus.nexus_url, s.nexus_username, pw_file.read_text().strip(),
+                device=campus.nexus_device, verify=verify, timeout=s.nexus_timeout)
+        return self._nexus[key]
 
     def client_for(self, campus: CampusConfig) -> PfSenseClient:
         return self._factory(campus)
@@ -97,9 +123,12 @@ class AuthorizationService:
         """Coupe les connexions en cours de l'IP. Un echec ici ne doit pas
         faire echouer le retrait (l'acces est deja ferme pour les nouvelles
         connexions) : on le journalise. None = non fait."""
-        if not self._settings.kill_states_on_revoke:
+        nexus = self.nexus_for(campus)
+        if nexus is None and not self._settings.kill_states_on_revoke:
             return None
         try:
+            if nexus is not None:             # API officielle : voie normale
+                return await nexus.kill_states(ip)
             return await (client or self.client_for(campus)).kill_states(ip)
         except Exception as exc:
             jlog("kill_states_error", campus=campus.id, ip=ip,

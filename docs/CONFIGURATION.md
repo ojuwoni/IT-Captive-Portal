@@ -45,6 +45,8 @@ l'environnement, un fichier `.env` en dev, ou les manifests K8s.
 | `VERIFIED_IP_TTL` | `900` | Durée (s) pendant laquelle la session se souvient de l'IP vérifiée |
 | `STALE_SESSION_GRACE` | `30` | Marge (s) après la connexion avant de considérer qu'une nouvelle interception prouve que le pfSense n'a plus l'adresse (la session en mémoire est alors effacée et la page de connexion réaffichée) |
 | `KILL_STATES_ON_REVOKE` | `false` | Couper les connexions déjà ouvertes d'une adresse quand elle est retirée de l'alias (déconnexion, expiration, réconciliateur). Exige le privilège `api-v2-firewall-states-delete` sur la clé API du pfSense. **Désactivé par défaut** : sur le pfSense UAC, l'API échoue (HTTP 500, erreur PHP fatale) car elle charge toute la table d'états pour en filtrer quelques lignes (constat du 21/11) |
+| `NEXUS_USERNAME` | `admin` | Compte utilisé pour l'API officielle Netgate Nexus (coupure des connexions au retrait). Utiliser un compte dédié. Voir `docs/operations/Coupure_connexions_Nexus.md` |
+| `NEXUS_TIMEOUT` | `20` | Délai maximal (s) d'un appel à l'API Nexus |
 | `BOUNCE_URL` | vide | Adresse HTTP vers laquelle renvoyer un client arrivé directement en HTTPS sans jeton (ex. `http://captive.rber.bj/`). Le nom doit pointer sur le HAProxy et ne PAS figurer dans `host_known`. Vide = page d'information |
 | `MAC_CHECK_ENABLED` | `true` | Révoque si la MAC d'une IP autorisée change (bail DHCP réattribué) |
 | `IDLE_GRACE_CYCLES` | `4` | Cycles de réconciliation (5 min) d'absence ARP avant révocation pour inactivité (~20 min) ; `0` = désactivé |

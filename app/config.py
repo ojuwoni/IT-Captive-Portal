@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     ip_token_ttl: int = 300           # validite du jeton dans le lien (s)
     verified_ip_ttl: int = 900        # duree pendant laquelle la session s'en souvient (s)
     stale_session_grace: int = 30  # s ; cf. docs/CONFIGURATION.md
+    nexus_username: str = "admin"     # compte de l'API officielle Nexus (cf. docs)
+    nexus_timeout: float = 20.0
     kill_states_on_revoke: bool = False  # cf. docs/CONFIGURATION.md (API etats inutilisable sur grosse table, 21/11)
     # Adresse HTTP ou renvoyer un client arrive directement en HTTPS sans
     # jeton, pour qu'il en obtienne un. Vide = pas de renvoi (page d'information).
@@ -126,6 +128,13 @@ class CampusConfig:
     #  "none"        : reseau route (core switch L3 entre clients et pfSense),
     #                  aucune MAC visible -> controles MAC/inactivite desactives
     presence: str = "pfsense_arp"
+    # API officielle Netgate Nexus du site, pour couper les connexions en
+    # cours au retrait d'une adresse. Vide = pas de coupure par Nexus.
+    #   nexus_url    : ex. "https://10.24.112.34:18443"
+    #   nexus_device : identifiant de l'equipement ("localhost" = le boitier)
+    # Mot de passe : fichier <secrets_dir>/nexus-password-<campus>.
+    nexus_url: str = ""
+    nexus_device: str = "localhost"
 
     def network(self) -> ipaddress.IPv4Network:
         return ipaddress.ip_network(self.subnet, strict=False)
