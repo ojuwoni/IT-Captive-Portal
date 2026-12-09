@@ -88,3 +88,28 @@ async def test_adresse_invalide_ne_part_jamais():
     n, _ = make([], [])
     with pytest.raises(ValueError):
         await n.kill_states("0.0.0.0/0")
+
+
+@pytest.mark.asyncio
+async def test_adresse_ambigue_sans_lecture_pas_de_coupure():
+    """10.24.127.2 est le debut de 10.24.127.25 : jamais de coupure a l'aveugle."""
+    log = []
+    n, _ = make([], log)
+    with pytest.raises(PfSenseError):
+        await n.kill_states("10.24.127.2")
+    assert not [c for c in log if c[0] == "DELETE"]
+
+
+@pytest.mark.asyncio
+async def test_adresse_ambigue_le_voisin_bloque_la_coupure():
+    log = []
+    n, _ = make([st("10.24.127.25:1", "1.1.1.1:443")], log)
+    with pytest.raises(PfSenseError):
+        await n.kill_states("10.24.127.2")
+    assert not [c for c in log if c[0] == "DELETE"]
+
+
+def test_adresses_ambigues():
+    from app.pfsense.nexus import ambiguous_filter
+    assert [ambiguous_filter(f"10.0.0.{n}") for n in (0, 1, 2, 25, 26, 28, 100, 255)] == \
+        [False, True, True, True, False, False, False, False]

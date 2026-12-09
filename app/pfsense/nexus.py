@@ -35,6 +35,18 @@ def _b64(text: str) -> str:
     return base64.b64encode(text.encode()).decode()
 
 
+def ambiguous_filter(ip: str) -> bool:
+    """Vrai si l'adresse est le DEBUT d'une autre adresse valide.
+
+    Le filtre de l'API Nexus cherche un texte, pas une adresse (banc UAC
+    10/12 : le filtre « 10.24.127.2 » renvoie les connexions de
+    10.24.127.25). Une adresse dont le dernier nombre vaut 1 a 25 est le
+    debut d'autres adresses (2 -> 20..29, 200..255 ; 25 -> 250..255) :
+    couper par filtre « a l'aveugle » toucherait ces voisins."""
+    last = ip.rsplit(".", 1)[-1]
+    return last.isdigit() and 1 <= int(last) <= 25
+
+
 def _token_expiry(token: str) -> float:
     """Echeance lue dans le jeton (JWT) ; a defaut, 5 minutes."""
     try:
@@ -103,9 +115,13 @@ class NexusStates:
                     raise PfSenseError(
                         f"filtre trop large pour {ip} : attrape "
                         f"{s.get('src')} -> {s.get('dst')} ; aucune coupure")
-            # L'ordre part MEME si la lecture est vide : la liste renvoyee par
-            # le pfSense peut etre en retard sur la realite (banc UAC 09/12 :
-            # lecture vide a la deconnexion alors que des connexions etaient
-            # ouvertes). La lecture ne sert qu'a refuser un filtre qui deborde.
+            # Lecture vide : la liste du pfSense peut etre en retard (banc UAC
+            # 09/12), donc l'ordre part quand meme... SAUF si l'adresse est le
+            # debut d'une autre : sans lecture, rien ne garantit que le filtre
+            # ne touchera pas un voisin. On s'abstient et on le signale.
+            if not states and ambiguous_filter(ip):
+                raise PfSenseError(
+                    f"coupure non envoyee pour {ip} : adresse ambigue pour le "
+                    "filtre et aucune connexion lue (voisins a proteger)")
             await self._call(client, "DELETE", "/diag/states", {"filter_str": ip})
             return len(states)
