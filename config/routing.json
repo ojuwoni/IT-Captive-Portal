@@ -1,5 +1,5 @@
 {
-  "uac":       { "site": "UAC", "universite": "Universite d'Abomey-Calavi", "subnet": "10.24.0.0/16", "pfsense_url": "https://10.24.112.34:10443", "pfsense_alias": "authorized_clients", "api_key_secret": "pfsense-key-uac", "theme": "uac" },
+  "uac":       { "site": "UAC", "universite": "Universite d'Abomey-Calavi", "subnet": "10.24.0.0/16", "pfsense_url": "https://10.24.112.34:10443", "pfsense_alias": "authorized_clients", "api_key_secret": "pfsense-key-uac", "theme": "uac", "nexus_url": "https://10.24.112.34:18443" },
   "fss":       { "site": "FSS", "universite": "Universite d'Abomey-Calavi", "subnet": "10.17.0.0/16", "pfsense_url": "https://10.17.112.34:10443", "pfsense_alias": "authorized_clients", "api_key_secret": "pfsense-key-fss", "theme": "uac" },
   "eneam":     { "site": "ENEAM", "universite": "Universite d'Abomey-Calavi", "subnet": "10.18.0.0/16", "pfsense_url": "https://10.18.112.34:10443", "pfsense_alias": "authorized_clients", "api_key_secret": "pfsense-key-eneam", "theme": "uac" },
   "ens_porto": { "site": "ENS Porto-Novo", "universite": "Universite d'Abomey-Calavi", "subnet": "10.19.0.0/16", "pfsense_url": "https://10.19.112.34:10443", "pfsense_alias": "authorized_clients", "api_key_secret": "pfsense-key-ens-porto", "theme": "uac" },

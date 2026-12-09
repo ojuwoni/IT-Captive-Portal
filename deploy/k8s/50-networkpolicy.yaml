@@ -1,4 +1,5 @@
 # Le portail ne parle qu'a Redis, Keycloak et aux API pfSense (443/10443)
+# et a l'API officielle Netgate Nexus des pfSense (18443)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: portal-egress, namespace: captive-portal }
@@ -11,5 +12,6 @@ spec:
     - ports:
         - { port: 443, protocol: TCP }
         - { port: 10443, protocol: TCP }
+        - { port: 18443, protocol: TCP }
         - { port: 53, protocol: UDP }
         - { port: 53, protocol: TCP }

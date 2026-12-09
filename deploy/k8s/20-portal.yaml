@@ -21,6 +21,8 @@ spec:
             - { name: ROUTING_PATH, value: "/opt/captive-portal/config/routing.json" }
             - { name: SECRETS_DIR, value: "/opt/captive-portal/secrets" }
             - { name: PFSENSE_CERTS_DIR, value: "/opt/captive-portal/pfsense-certs" }
+            # compte local du pfSense utilise pour l'API officielle Nexus (coupure des connexions)
+            - { name: NEXUS_USERNAME, value: "portal-api-user" }
             - { name: KEYCLOAK_CLIENT_SECRET_FILE, value: "/opt/captive-portal/kc/client-secret" }
             - { name: SECRET_KEY, valueFrom: { secretKeyRef: { name: portal-secret-key, key: secret-key } } }
             # TRUSTED_PROXIES : relais connus = reseau des pods, les deux HAProxy
