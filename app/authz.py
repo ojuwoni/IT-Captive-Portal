@@ -105,7 +105,13 @@ class AuthorizationService:
         return session
 
     async def revoke(self, campus: CampusConfig, ip: str,
-                     reason: str = "logout") -> None:
+                     reason: str = "logout", defer_kill: bool = False) -> None:
+        """Retire l'adresse de l'alias et oublie la session.
+
+        defer_kill=True : la coupure des connexions en cours n'est PAS faite
+        ici ; l'appelant la lance ensuite avec cut_connections() (page de
+        deconnexion : on repond a l'utilisateur d'abord, on coupe juste apres).
+        """
         client = self.client_for(campus)
         async with CampusLock(self._redis, campus.id,
                               self._settings.campus_lock_ttl_ms,
@@ -114,29 +120,34 @@ class AuthorizationService:
         await client.apply()
         session = await self.store.get(campus.id, ip)
         await self.store.delete(campus.id, ip)
-        killed = await self.kill_states(campus, ip, client)
         jlog("revoke", campus=campus.id, ip=ip, reason=reason,
-             user=(session or {}).get("user"), states_killed=killed)
+             user=(session or {}).get("user"))
+        if not defer_kill:
+            await self.cut_connections(campus, ip, client)
 
-    async def kill_states(self, campus: CampusConfig, ip: str,
-                          client: PfSenseClient | None = None) -> int | None:
-        """Coupe les connexions en cours de l'IP. Un echec ici ne doit pas
-        faire echouer le retrait (l'acces est deja ferme pour les nouvelles
-        connexions) : on le journalise. None = non fait."""
+    async def cut_connections(self, campus: CampusConfig, ip: str,
+                              client: PfSenseClient | None = None) -> None:
+        """Coupe les connexions en cours de l'IP et journalise le resultat.
+
+        Le nombre journalise est celui des connexions LUES avant l'ordre. La
+        liste fournie par le pfSense a plusieurs minutes de retard (banc UAC
+        09/12) : pour une session recente elle est vide alors que l'ordre
+        coupe bien. On ecrit alors counted=false plutot qu'un zero trompeur.
+        Un echec ne remet pas en cause le retrait (acces deja ferme pour les
+        nouvelles connexions) : il est journalise.
+        """
         nexus = self.nexus_for(campus)
         if nexus is None and not self._settings.kill_states_on_revoke:
-            return None
+            return
         try:
             if nexus is not None:             # API officielle : voie normale
-                killed = await nexus.kill_states(ip)
-                if not killed:
-                    # aucune connexion lue (liste en retard ?) : l'ordre de
-                    # coupure est parti quand meme
-                    jlog("kill_states_sent_blind", campus=campus.id, ip=ip,
-                         note=nexus.last_note)
-                return killed
-            return await (client or self.client_for(campus)).kill_states(ip)
+                seen = await nexus.kill_states(ip)
+                jlog("connections_cut", campus=campus.id, ip=ip, via="nexus",
+                     counted=bool(seen), seen_before=seen or None)
+            else:
+                seen = await (client or self.client_for(campus)).kill_states(ip)
+                jlog("connections_cut", campus=campus.id, ip=ip, via="pfrest",
+                     counted=True, seen_before=seen)
         except Exception as exc:
             jlog("kill_states_error", campus=campus.id, ip=ip,
                  error=errstr(exc))
-            return None

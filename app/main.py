@@ -21,6 +21,7 @@ from fastapi.responses import (HTMLResponse, JSONResponse, PlainTextResponse,
                                RedirectResponse)
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from starlette.background import BackgroundTask
 from starlette.middleware.sessions import SessionMiddleware
 
 from .authz import AuthorizationService, errstr, jlog
@@ -360,11 +361,15 @@ async def logout(request: Request):
     own = await own_authorization(request)
     theme_id = "_default"
     done = False
+    cut = None
     if own:
         found, ip, _ = own
         theme_id = found.theme
         try:
-            await authz.revoke(found, ip, reason="logout")
+            # la coupure des connexions en cours part APRES la reponse :
+            # l'utilisateur n'attend pas la lecture de la table d'etats
+            await authz.revoke(found, ip, reason="logout", defer_kill=True)
+            cut = BackgroundTask(authz.cut_connections, found, ip)
             done = True
         except Exception as exc:
             jlog("revoke_error", ip=ip, campus=found.id, error=errstr(exc))
@@ -372,7 +377,9 @@ async def logout(request: Request):
                               "La deconnexion n'a pas pu etre appliquee. "
                               "Reessayez dans un instant.", 502)
     request.session.clear()
-    return render("logged_out.html", theme_id, done=done)
+    resp = render("logged_out.html", theme_id, done=done)
+    resp.background = cut
+    return resp
 
 
 @app.get("/status")

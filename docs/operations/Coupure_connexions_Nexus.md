@@ -19,10 +19,32 @@ configuré pour le campus :
 2. il lit les connexions de l'adresse ;
 3. il refuse de couper si une connexion lue ne concerne pas exactement
    cette adresse ;
-4. il supprime les connexions et journalise leur nombre
-   (`"states_killed": N` dans la ligne `revoke`).
+4. il envoie l'ordre de suppression, **même si la lecture est vide**.
 
-Un échec est journalisé (`kill_states_error`) et ne bloque pas le retrait.
+À la déconnexion d'un utilisateur, la page « Vous êtes déconnecté »
+s'affiche d'abord ; la coupure part juste après, en arrière-plan.
+
+### La liste du pfSense est en retard (constat du 09/12)
+
+La liste des connexions fournie par le pfSense (interface et API) met
+plusieurs minutes à montrer les connexions d'un poste qui vient de se
+connecter. L'ordre de suppression, lui, agit sur les connexions réelles.
+Conséquences :
+
+- pour une session récente, la lecture est vide et la coupure se fait
+  quand même (validé sur le banc : tout est coupé) ;
+- dans ce cas, le garde-fou du point 3 ne joue pas ;
+- le nombre journalisé est celui des connexions lues, pas des connexions
+  coupées.
+
+### Lignes de journal
+
+| Ligne | Sens |
+|---|---|
+| `"event": "revoke"` | adresse retirée de l'alias, session oubliée |
+| `"event": "connections_cut", "counted": true, "seen_before": 12` | ordre envoyé ; 12 connexions étaient visibles avant |
+| `"event": "connections_cut", "counted": false` | ordre envoyé ; la liste était vide (session récente) |
+| `"event": "kill_states_error"` | l'ordre n'a pas pu partir (réseau, compte, certificat) ; le retrait de l'alias reste fait |
 
 ## Activation pour un campus
 
@@ -53,6 +75,6 @@ change : pas de coupure.
 
 ```bash
 for p in $(kubectl -n captive-portal get pods -o name | grep portal); do
-  kubectl -n captive-portal logs $p --since=10m | grep -E '"revoke"|kill_states'
+  kubectl -n captive-portal logs $p --since=10m | grep -E '"revoke"|connections_cut|kill_states'
 done
 ```
