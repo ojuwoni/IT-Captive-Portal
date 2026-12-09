@@ -60,11 +60,11 @@ async def test_coupe_par_filtre_et_compte():
 
 
 @pytest.mark.asyncio
-async def test_rien_a_couper_pas_de_suppression():
+async def test_lecture_vide_l_ordre_part_quand_meme():
     log = []
     n, _ = make([], log)
     assert await n.kill_states(IP) == 0
-    assert not [c for c in log if c[0] == "DELETE"]
+    assert [c[2] for c in log if c[0] == "DELETE"] == [{"filter_str": IP}]
 
 
 @pytest.mark.asyncio

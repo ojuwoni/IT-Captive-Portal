@@ -15,7 +15,8 @@ La suppression par « srcip » seul est refusee (« dstip not specified »).
 
 Garde-fous : l'adresse est validee ; on lit d'abord les etats que le filtre
 attrape et on refuse de couper si l'un d'eux ne concerne pas exactement
-cette adresse (ex. 210.24.127.28 pour 10.24.127.28).
+cette adresse (ex. 210.24.127.28 pour 10.24.127.28). L'ordre de suppression
+part meme si cette lecture est vide (elle peut etre en retard).
 """
 from __future__ import annotations
 
@@ -96,13 +97,15 @@ class NexusStates:
             # trace pour le diagnostic : cles recues, message eventuel
             self.last_note = (f"cles={sorted(data)[:8]} msg={str(data.get('msg'))[:120]} "
                               f"lus={len(states)}")
-            if not states:
-                return 0
             for s in states:
                 text = f"{s.get('src')} {s.get('dst')} {s.get('display')}"
                 if not exact.search(text):
                     raise PfSenseError(
                         f"filtre trop large pour {ip} : attrape "
                         f"{s.get('src')} -> {s.get('dst')} ; aucune coupure")
+            # L'ordre part MEME si la lecture est vide : la liste renvoyee par
+            # le pfSense peut etre en retard sur la realite (banc UAC 09/12 :
+            # lecture vide a la deconnexion alors que des connexions etaient
+            # ouvertes). La lecture ne sert qu'a refuser un filtre qui deborde.
             await self._call(client, "DELETE", "/diag/states", {"filter_str": ip})
             return len(states)

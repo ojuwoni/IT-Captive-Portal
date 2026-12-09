@@ -130,8 +130,9 @@ class AuthorizationService:
             if nexus is not None:             # API officielle : voie normale
                 killed = await nexus.kill_states(ip)
                 if not killed:
-                    # aucune connexion lue : anormal juste apres une deconnexion
-                    jlog("kill_states_empty", campus=campus.id, ip=ip,
+                    # aucune connexion lue (liste en retard ?) : l'ordre de
+                    # coupure est parti quand meme
+                    jlog("kill_states_sent_blind", campus=campus.id, ip=ip,
                          note=nexus.last_note)
                 return killed
             return await (client or self.client_for(campus)).kill_states(ip)
