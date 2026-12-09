@@ -53,6 +53,7 @@ class NexusStates:
         self._verify, self._timeout = verify, timeout
         self._token: str | None = None
         self._token_exp = 0.0
+        self.last_note = ""       # ce que l'API a repondu a la derniere lecture
 
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(base_url=self._base, verify=self._verify,
@@ -92,6 +93,9 @@ class NexusStates:
             data = await self._call(client, "GET", "/diag/states",
                                     {"filter_str": ip})
             states = data.get("states") or []
+            # trace pour le diagnostic : cles recues, message eventuel
+            self.last_note = (f"cles={sorted(data)[:8]} msg={str(data.get('msg'))[:120]} "
+                              f"lus={len(states)}")
             if not states:
                 return 0
             for s in states:
