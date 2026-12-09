@@ -14,4 +14,4 @@ resources:
   - 51-networkpolicy-ingress.yaml
 images:
   - name: registre.rber.bj/rber/captive-portal
-    newTag: 3c596c0279d452cb3ad86dc6725ebbb7fda201c0
+    newTag: e6a7899e65588aef2e40bd1ed9fd261f66642f9a
