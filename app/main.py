@@ -10,6 +10,8 @@ un 302 vers /?campus=<deduit de l'IP source>.
 from __future__ import annotations
 
 import calendar
+import hashlib
+import hmac
 import logging
 import time
 from pathlib import Path
@@ -238,6 +240,44 @@ async def health():
                          "redis": redis_ok,
                          "campuses": len(routing.all())},
                         status_code=200 if redis_ok else 503)
+
+
+# ---------------------------------------------------------------- listes
+def tables_token() -> str:
+    """Jeton du lien que le pfSense utilise pour telecharger les listes.
+    Derive de SECRET_KEY : rien de plus a stocker ni a distribuer."""
+    return hmac.new(SECRET.encode(), b"tables-v1", hashlib.sha256).hexdigest()[:32]
+
+
+def fake_addresses(n: int) -> list[str]:
+    """Adresses fictives (10.250.x.y) pour les mesures de charge."""
+    return [f"10.250.{i // 250}.{i % 250 + 1}" for i in range(max(0, min(n, 60000)))]
+
+
+@app.get("/internal/tables/{name}.txt")
+async def table_list(name: str, k: str = ""):
+    """Liste d'adresses, une par ligne, telechargee par le pfSense pour un
+    alias de type « URL Table ». Le pfSense met sa table a jour depuis ce
+    fichier, sans reecrire sa configuration (mesure du 10/12 : l'ecriture
+    d'un alias classique coute 2,3 ms par adresse deja presente).
+
+      <campus>.txt : adresses des sessions ouvertes du campus
+      _test.txt    : adresses fictives, pour les mesures (taille = cle Redis
+                     tabletest:size)
+    """
+    if not hmac.compare_digest(k, tables_token()):
+        return PlainTextResponse("not found\n", status_code=404)
+    if name == "_test":
+        # 1 adresse par defaut : le pfSense refuse de creer un alias dont le
+        # lien renvoie une liste vide
+        ips = fake_addresses(int(await authz._redis.get("tabletest:size") or 1))
+    else:
+        campus = routing.get(name)
+        if campus is None:
+            return PlainTextResponse("not found\n", status_code=404)
+        ips = sorted(await authz.store.all_for_campus(campus.id))
+    return PlainTextResponse("".join(f"{ip}\n" for ip in ips),
+                             headers={"Cache-Control": "no-store"})
 
 
 @app.get("/", response_class=HTMLResponse)
