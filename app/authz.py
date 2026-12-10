@@ -129,10 +129,6 @@ class AuthorizationService:
                               client: PfSenseClient | None = None) -> None:
         """Coupe les connexions en cours de l'IP et journalise le resultat.
 
-        Le nombre journalise est celui des connexions LUES avant l'ordre. La
-        liste fournie par le pfSense a plusieurs minutes de retard (banc UAC
-        09/12) : pour une session recente elle est vide alors que l'ordre
-        coupe bien. On ecrit alors counted=false plutot qu'un zero trompeur.
         Un echec ne remet pas en cause le retrait (acces deja ferme pour les
         nouvelles connexions) : il est journalise.
         """
@@ -141,9 +137,8 @@ class AuthorizationService:
             return
         try:
             if nexus is not None:             # API officielle : voie normale
-                seen = await nexus.kill_states(ip)
-                jlog("connections_cut", campus=campus.id, ip=ip, via="nexus",
-                     counted=bool(seen), seen_before=seen or None)
+                await nexus.kill_states(ip)
+                jlog("connections_cut", campus=campus.id, ip=ip, via="nexus")
             else:
                 seen = await (client or self.client_for(campus)).kill_states(ip)
                 jlog("connections_cut", campus=campus.id, ip=ip, via="pfrest",

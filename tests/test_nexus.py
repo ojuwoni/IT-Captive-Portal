@@ -1,4 +1,4 @@
-"""Coupure des connexions par l'API officielle Nexus (banc UAC 07/12)."""
+"""Coupure des connexions par l'API officielle Nexus (banc UAC 10/12)."""
 import base64
 import json
 import time
@@ -17,7 +17,7 @@ def jwt(exp):
     return f"h.{body}.s"
 
 
-def make(states, log, expire_first=False):
+def make(log, expire_first=False, fail=False):
     seen = {"logins": 0, "calls": 0}
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -31,11 +31,11 @@ def make(states, log, expire_first=False):
         seen["calls"] += 1
         if expire_first and seen["calls"] == 1:
             return httpx.Response(401, json={"errmsg": "expired"})
+        if fail:
+            return httpx.Response(400, json={"errmsg": "dstip not specified"})
         assert req.headers["authorization"].startswith("Bearer h.")
         assert req.url.path == "/api/device/pfsense/localhost/api/diag/states"
-        if req.method == "GET":
-            return httpx.Response(200, json={"states": states})
-        return httpx.Response(200, json={"result": "States deletion successful"})
+        return httpx.Response(200, json={"result": "State deletion successful"})
 
     n = NexusStates("https://pf:18443", "portail", "secret")
     n._client = lambda: httpx.AsyncClient(base_url="https://pf:18443",
@@ -43,73 +43,48 @@ def make(states, log, expire_first=False):
     return n, seen
 
 
-def st(src, dst):
-    return {"interface": "LAN", "proto": "tcp", "src": src, "dst": dst,
-            "display": "", "state": "ESTABLISHED"}
-
-
 @pytest.mark.asyncio
-async def test_coupe_par_filtre_et_compte():
+async def test_deux_ordres_source_et_destination_sans_lecture():
     log = []
-    n, seen = make([st(IP, "10.29.113.20"), st(f"{IP}:5000", "157.240.1.1:443")], log)
+    n, seen = make(log)
     assert await n.kill_states(IP) == 2
-    deletes = [c for c in log if c[0] == "DELETE"]
-    assert deletes == [("DELETE", "/api/device/pfsense/localhost/api/diag/states",
-                        {"filter_str": IP})]
-    assert await n.kill_states(IP) == 2 and seen["logins"] == 1   # jeton reutilise
+    calls = [c for c in log if c[1].endswith("/diag/states")]
+    assert [c[0] for c in calls] == ["DELETE", "DELETE"]          # aucune lecture
+    assert calls[0][2] == {"srcip": IP, "dstip": "0.0.0.0/0"}
+    assert calls[1][2] == {"srcip": "0.0.0.0/0", "dstip": IP}
+    assert all("filter_str" not in c[2] for c in calls)
+    await n.kill_states(IP)
+    assert seen["logins"] == 1                                     # jeton reutilise
 
 
 @pytest.mark.asyncio
-async def test_lecture_vide_l_ordre_part_quand_meme():
+async def test_adresse_debut_d_une_autre_meme_ordre_exact():
+    """10.24.127.2 (debut de 10.24.127.25) : l'ordre designe l'adresse, pas un texte."""
     log = []
-    n, _ = make([], log)
-    assert await n.kill_states(IP) == 0
-    assert [c[2] for c in log if c[0] == "DELETE"] == [{"filter_str": IP}]
-
-
-@pytest.mark.asyncio
-async def test_filtre_trop_large_aucune_coupure():
-    log = []
-    n, _ = make([st(f"{IP}:1", "1.1.1.1:443"), st("210.24.127.28:1", "1.1.1.1:443")], log)
-    with pytest.raises(PfSenseError):
-        await n.kill_states(IP)
-    assert not [c for c in log if c[0] == "DELETE"]
+    n, _ = make(log)
+    await n.kill_states("10.24.127.2")
+    assert log[-2][2] == {"srcip": "10.24.127.2", "dstip": "0.0.0.0/0"}
 
 
 @pytest.mark.asyncio
 async def test_jeton_perime_une_reconnexion():
     log = []
-    n, seen = make([st(IP, "8.8.8.8:53")], log, expire_first=True)
-    assert await n.kill_states(IP) == 1 and seen["logins"] == 2
+    n, seen = make(log, expire_first=True)
+    assert await n.kill_states(IP) == 2 and seen["logins"] == 2
 
 
 @pytest.mark.asyncio
-async def test_adresse_invalide_ne_part_jamais():
-    n, _ = make([], [])
+async def test_refus_du_pfsense_remonte_en_erreur():
+    n, _ = make([], fail=True)
+    with pytest.raises(PfSenseError):
+        await n.kill_states(IP)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", ["0.0.0.0/0", "0.0.0.0", "", "10.24.127", "tout"])
+async def test_adresse_invalide_ne_part_jamais(bad):
+    log = []
+    n, _ = make(log)
     with pytest.raises(ValueError):
-        await n.kill_states("0.0.0.0/0")
-
-
-@pytest.mark.asyncio
-async def test_adresse_ambigue_sans_lecture_pas_de_coupure():
-    """10.24.127.2 est le debut de 10.24.127.25 : jamais de coupure a l'aveugle."""
-    log = []
-    n, _ = make([], log)
-    with pytest.raises(PfSenseError):
-        await n.kill_states("10.24.127.2")
-    assert not [c for c in log if c[0] == "DELETE"]
-
-
-@pytest.mark.asyncio
-async def test_adresse_ambigue_le_voisin_bloque_la_coupure():
-    log = []
-    n, _ = make([st("10.24.127.25:1", "1.1.1.1:443")], log)
-    with pytest.raises(PfSenseError):
-        await n.kill_states("10.24.127.2")
-    assert not [c for c in log if c[0] == "DELETE"]
-
-
-def test_adresses_ambigues():
-    from app.pfsense.nexus import ambiguous_filter
-    assert [ambiguous_filter(f"10.0.0.{n}") for n in (0, 1, 2, 25, 26, 28, 100, 255)] == \
-        [False, True, True, True, False, False, False, False]
+        await n.kill_states(bad)
+    assert not log

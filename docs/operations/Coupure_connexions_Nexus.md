@@ -13,38 +13,35 @@ L'API officielle Netgate Nexus, livrée avec pfSense Plus, le fait
 ## Ce que fait le portail
 
 À chaque retrait d'adresse (déconnexion, réconciliateur), si Nexus est
-configuré pour le campus :
+configuré pour le campus, il envoie deux ordres à l'API Nexus :
 
-1. il se connecte à l'API Nexus (jeton gardé en mémoire jusqu'à échéance) ;
-2. il lit les connexions de l'adresse ;
-3. il refuse de couper si une connexion lue ne concerne pas exactement
-   cette adresse ;
-4. il envoie l'ordre de suppression, **même si la lecture est vide**.
+1. supprimer les connexions **depuis** l'adresse (`srcip=<ip>`, `dstip=0.0.0.0/0`) ;
+2. supprimer les connexions **vers** l'adresse (`srcip=0.0.0.0/0`, `dstip=<ip>`).
 
 À la déconnexion d'un utilisateur, la page « Vous êtes déconnecté »
 s'affiche d'abord ; la coupure part juste après, en arrière-plan.
 
-### La liste du pfSense est en retard (constat du 09/12)
+### Pourquoi cette forme (banc UAC, 9 et 10/12)
 
-La liste des connexions fournie par le pfSense (interface et API) met
-plusieurs minutes à montrer les connexions d'un poste qui vient de se
-connecter. L'ordre de suppression, lui, agit sur les connexions réelles.
-Conséquences :
+| Forme essayée | Résultat |
+|---|---|
+| Source + destination | Coupe en 6 s ; ne touche pas les voisins (ordre pour `.2`, `.25` et `.28` intacts) |
+| Filtre texte `filter_str=<ip>` | Coupe, mais cherche un texte : `10.24.127.2` attrape `10.24.127.25` |
+| Filtre `<ip>:` | Refusé : « invalid filter » |
+| Source seule | Refusé : « dstip not specified » |
 
-- pour une session récente, la lecture est vide et la coupure se fait
-  quand même (validé sur le banc : tout est coupé) ;
-- dans ce cas, le garde-fou du point 3 ne joue pas ;
-- le nombre journalisé est celui des connexions lues, pas des connexions
-  coupées.
+Le portail ne lit plus la table d'états avant de couper : la liste du
+pfSense a plusieurs minutes de retard et sa lecture coûte 3 à 15 s.
+
+Test automatique, depuis un poste du WiFi de test : `test_coupure_auto.py`.
 
 ### Lignes de journal
 
 | Ligne | Sens |
 |---|---|
 | `"event": "revoke"` | adresse retirée de l'alias, session oubliée |
-| `"event": "connections_cut", "counted": true, "seen_before": 12` | ordre envoyé ; 12 connexions étaient visibles avant |
-| `"event": "connections_cut", "counted": false` | ordre envoyé ; la liste était vide (session récente) |
-| `"event": "kill_states_error"` | l'ordre n'a pas pu partir (réseau, compte, certificat) ; le retrait de l'alias reste fait |
+| `"event": "connections_cut", "via": "nexus"` | les deux ordres ont été acceptés par le pfSense |
+| `"event": "kill_states_error"` | l'ordre n'a pas pu partir ou a été refusé ; le retrait de l'alias reste fait |
 
 ## Activation pour un campus
 
