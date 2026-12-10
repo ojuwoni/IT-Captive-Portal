@@ -27,6 +27,7 @@ from __future__ import annotations
 import base64
 import ipaddress
 import json
+import re
 import time
 
 import httpx
@@ -73,12 +74,12 @@ class NexusStates:
         self._token, self._token_exp = token, _token_expiry(token)
 
     async def _call(self, client: httpx.AsyncClient, method: str, path: str,
-                    params: dict) -> dict:
+                    params: dict | None = None, body: dict | None = None) -> dict:
         for attempt in (1, 2):
             if not self._token or time.time() > self._token_exp - 30:
                 await self._login(client)
             resp = await client.request(
-                method, self._root + path, params=params,
+                method, self._root + path, params=params, json=body,
                 headers={"Authorization": f"Bearer {self._token}"})
             if resp.status_code == 401 and attempt == 1:
                 self._token = None            # jeton perime : une reconnexion
@@ -102,3 +103,17 @@ class NexusStates:
             await self._call(client, "DELETE", "/diag/states",
                              {"srcip": any_, "dstip": ip})
         return 2
+
+    async def reload_table(self, name: str) -> None:
+        """Dit au pfSense de retelecharger la liste d'un alias « URL Table »
+        et de mettre sa table a jour (ordre « update »).
+
+        Mesure banc UAC 10/12 : 0,3 s pour l'ordre, table a jour en 0,5 s,
+        de 1 000 a 10 000 adresses, sans reecriture de la configuration.
+        A savoir : pour ce type de table, l'API Nexus n'affiche pas le
+        contenu (entries toujours vide) ; le lire par l'API communautaire."""
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,31}", name):
+            raise ValueError(f"nom de table invalide : {name!r}")
+        async with self._client() as client:
+            await self._call(client, "POST", f"/diag/tables/{name}",
+                             body={"action": "update"})

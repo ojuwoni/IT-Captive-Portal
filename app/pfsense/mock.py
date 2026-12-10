@@ -12,6 +12,7 @@ class MockPfSenseClient(PfSenseClient):
         self.arp: dict[str, str] = dict(arp or {})
         self.applied = 0
         self.killed: list[str] = []
+        self.table: set[str] = set()   # table « URL Table » (mode liste distante)
         self._latency = latency
 
     async def _wait(self):
@@ -38,6 +39,10 @@ class MockPfSenseClient(PfSenseClient):
         await self._wait()
         self.killed.append(ip)
         return 1
+
+    async def get_table_ips(self, name: str) -> list[str]:
+        await self._wait()
+        return sorted(self.table)
 
     async def get_arp_table(self) -> dict[str, str]:
         await self._wait()

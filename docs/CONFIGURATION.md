@@ -106,3 +106,12 @@ restent entiers.
   campus ↔ subnet : ce sont des invariants de sécurité du DAT v2.1.
 - Les chemins des endpoints pfSense : isolés dans `app/pfsense/restv2.py`,
   ajustés une fois pour toutes d'après les relevés A1.
+
+### Champs optionnels d'un campus
+
+| Champ | Défaut | Rôle |
+|---|---|---|
+| `presence` | `pfsense_arp` | Source de présence IP/MAC ; `none` pour un campus routé |
+| `nexus_url` | vide | API officielle Netgate Nexus du pfSense (coupure des connexions, liste distante) |
+| `nexus_device` | `localhost` | Identifiant de l'équipement dans Nexus |
+| `access_mode` | `alias` | `alias` : réécriture de l'alias (historique). `urltable` : liste distante, voir `docs/operations/Liste_distante.md` |

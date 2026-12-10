@@ -39,6 +39,10 @@ class PfSenseClient(ABC):
         nombre d'etats supprimes."""
 
     @abstractmethod
+    async def get_table_ips(self, name: str) -> list[str]:
+        """Contenu REEL d'une table du pare-feu (pas celui de la configuration)."""
+
+    @abstractmethod
     async def get_arp_table(self) -> dict[str, str]:
         """Table ARP du firewall : {ip: mac}."""
 

@@ -13,12 +13,13 @@ def test_sans_jeton_ou_mauvais_jeton_introuvable(bench):
 
 
 def test_liste_du_campus_suit_les_sessions(bench):
-    assert bench.get(url("uac"), headers=https()).text == ""
+    # jamais vide : l'adresse de remplissage est toujours la
+    assert bench.get(url("uac"), headers=https()).text == "192.0.2.1\n"
     connect(bench)
     r = bench.get(url("uac"), headers=https())
-    assert r.text == f"{CLIENT}\n" and r.headers["cache-control"] == "no-store"
+    assert r.text == f"{CLIENT}\n192.0.2.1\n" and r.headers["cache-control"] == "no-store"
     bench.get("/logout", headers=https())
-    assert bench.get(url("uac"), headers=https()).text == ""
+    assert bench.get(url("uac"), headers=https()).text == "192.0.2.1\n"
 
 
 def test_campus_inconnu(bench):

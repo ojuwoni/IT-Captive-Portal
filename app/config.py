@@ -135,6 +135,14 @@ class CampusConfig:
     # Mot de passe : fichier <secrets_dir>/nexus-password-<campus>.
     nexus_url: str = ""
     nexus_device: str = "localhost"
+    # Comment le portail ouvre et ferme l'acces sur ce campus :
+    #  "alias"    : il reecrit l'alias par l'API communautaire (historique ;
+    #               12,6 s par connexion a 5 000 adresses, mesure du 10/12)
+    #  "urltable" : « liste distante » — l'alias est de type URL Table, le
+    #               pfSense telecharge la liste aupres du portail et le
+    #               portail lui dit de la recharger (0,5 s a 10 000 adresses).
+    #               Exige nexus_url. Voir docs/operations/Liste_distante.md
+    access_mode: str = "alias"
 
     def network(self) -> ipaddress.IPv4Network:
         return ipaddress.ip_network(self.subnet, strict=False)

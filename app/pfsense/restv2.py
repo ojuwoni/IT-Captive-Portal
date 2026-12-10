@@ -144,6 +144,15 @@ class RestV2Client(PfSenseClient):
                         break
         return killed
 
+    async def get_table_ips(self, name: str) -> list[str]:
+        async with self._client() as client:
+            data = self._data(await client.get("/api/v2/diagnostics/table",
+                                               params={"id": name}))
+        entries = data.get("entries") if isinstance(data, dict) else None
+        if isinstance(entries, str):
+            entries = entries.split()
+        return [e.strip() for e in (entries or []) if e.strip()]
+
     async def get_arp_table(self) -> dict[str, str]:
         async with self._client() as client:
             data = self._data(await client.get("/api/v2/diagnostics/arp_table"))

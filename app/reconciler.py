@@ -26,16 +26,84 @@ import asyncio
 
 import redis.asyncio as aioredis
 
-from .authz import AuthorizationService, errstr, jlog
+from .authz import TABLE_PLACEHOLDER, AuthorizationService, errstr, jlog
 from .config import CampusConfig, CampusRouting, settings
 from .keycloak_admin import KeycloakAdmin
 from .main import make_client  # meme fabrique que le portail (mock incluse)
 from .sessions import CampusLock
 
 
+async def reconcile_table_campus(authz: AuthorizationService, redis,
+                                 campus: CampusConfig,
+                                 kc_active: set[str] | None) -> dict:
+    """Reconciliation d'un campus en mode « liste distante ».
+
+    Ici la reference est la liste des sessions (Redis), et la table du
+    pfSense en est la copie. A chaque cycle :
+      - on ferme les sessions qui ne doivent plus l'etre (session Keycloak
+        terminee, adresse reattribuee a un autre appareil, appareil parti) ;
+      - on fait recharger la liste si la table du pfSense differe de la
+        reference (sessions expirees d'elles-memes, rechargement manque) ;
+      - on coupe les connexions en cours des adresses sorties de la table.
+    """
+    client = authz.client_for(campus)
+    table_ips = {ip for ip in await client.get_table_ips(campus.pfsense_alias)
+                 if ip != TABLE_PLACEHOLDER}
+    sessions = await authz.store.all_for_campus(campus.id)
+    presence_ok = campus.presence == "pfsense_arp"
+    arp = await client.get_arp_table() if presence_ok and (
+        settings.mac_check_enabled or settings.idle_grace_cycles > 0) else {}
+    if presence_ok and arp and sessions and not any(ip in arp for ip in sessions):
+        jlog("presence_mismatch", campus=campus.id,
+             hint="aucune IP autorisee dans l'ARP : reseau route ? "
+                  "passer presence='none' pour ce campus dans routing.json")
+        presence_ok = False
+    removed = {"kc_expired": [], "ip_reassigned": [], "idle": []}
+
+    for ip, session in sessions.items():
+        reason = None
+        if kc_active is not None and session.get("user") not in kc_active:
+            reason = "kc_expired"
+        elif settings.mac_check_enabled and session.get("mac") \
+                and arp.get(ip) and arp[ip] != session["mac"]:
+            reason = "ip_reassigned"
+        elif presence_ok and settings.idle_grace_cycles > 0 and ip not in arp:
+            key = f"idle:{campus.id}:{ip}"
+            count = await redis.incr(key)
+            await redis.expire(key, 3600)
+            if count >= settings.idle_grace_cycles:
+                reason = "idle"
+        else:
+            await redis.delete(f"idle:{campus.id}:{ip}")
+        if reason:
+            await authz.store.delete(campus.id, ip)
+            removed[reason].append(ip)
+
+    expected = set(sessions) - {ip for ips in removed.values() for ip in ips}
+    stale = table_ips - expected          # dans la table, plus dans la reference
+    missing = expected - table_ips        # dans la reference, pas dans la table
+    resynced = False
+    if stale or missing:
+        await authz.sync_table(campus)
+        resynced = True
+        for ip in sorted(stale):
+            await authz.cut_connections(campus, ip, client)
+
+    result = {"campus": campus.id, "mode": "urltable", "sessions": len(expected),
+              "table_count": len(table_ips), "resynced": resynced,
+              "stale_removed": len(stale), "missing_added": len(missing),
+              "kc_expired_removed": len(removed["kc_expired"]),
+              "ip_reassigned_removed": len(removed["ip_reassigned"]),
+              "idle_removed": len(removed["idle"])}
+    jlog("reconcile", **result)
+    return result
+
+
 async def reconcile_campus(authz: AuthorizationService, redis,
                            campus: CampusConfig,
                            kc_active: set[str] | None) -> dict:
+    if authz.uses_table(campus):
+        return await reconcile_table_campus(authz, redis, campus, kc_active)
     client = authz.client_for(campus)
     alias_ips = await client.get_alias_ips()
     sessions = await authz.store.all_for_campus(campus.id)

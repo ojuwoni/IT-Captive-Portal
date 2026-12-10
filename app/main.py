@@ -261,7 +261,8 @@ async def table_list(name: str, k: str = ""):
     fichier, sans reecrire sa configuration (mesure du 10/12 : l'ecriture
     d'un alias classique coute 2,3 ms par adresse deja presente).
 
-      <campus>.txt : adresses des sessions ouvertes du campus
+      <campus>.txt : adresses des sessions ouvertes du campus, plus une
+                     adresse de remplissage (la liste n'est jamais vide)
       _test.txt    : adresses fictives, pour les mesures (taille = cle Redis
                      tabletest:size)
     """
@@ -275,7 +276,7 @@ async def table_list(name: str, k: str = ""):
         campus = routing.get(name)
         if campus is None:
             return PlainTextResponse("not found\n", status_code=404)
-        ips = sorted(await authz.store.all_for_campus(campus.id))
+        ips = await authz.table_addresses(campus)
     return PlainTextResponse("".join(f"{ip}\n" for ip in ips),
                              headers={"Cache-Control": "no-store"})
 
