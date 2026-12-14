@@ -189,11 +189,21 @@ async def run_once() -> None:
             jlog("reconcile_kc_unreachable", error=errstr(exc))
             kc_active = None
 
+    from pathlib import Path
+    skipped = []
     for campus in routing.all():
+        # campus declare mais pas encore equipe (pas de cle d'API) : on le
+        # saute sans bruit, au lieu d'une erreur par campus toutes les 5 minutes
+        if settings.pfsense_mode != "mock" and not (
+                Path(settings.secrets_dir) / campus.api_key_secret).is_file():
+            skipped.append(campus.id)
+            continue
         try:
             await reconcile_campus(authz, redis, campus, kc_active)
         except Exception as exc:
-            jlog("reconcile_error", campus=campus.id, error=errstr(exc))
+            jlog("reconcile_error", campus=campus.id, error=errstr(exc, 400))
+    if skipped:
+        jlog("reconcile_skipped", campuses=skipped, reason="pas de cle d'API pfSense")
     await redis.aclose()
 
 

@@ -146,8 +146,13 @@ class RestV2Client(PfSenseClient):
 
     async def get_table_ips(self, name: str) -> list[str]:
         async with self._client() as client:
-            data = self._data(await client.get("/api/v2/diagnostics/table",
-                                               params={"id": name}))
+            # L'identifiant va AUSSI dans le corps JSON : ce client annonce
+            # « Content-Type: application/json », et l'API lit alors ses
+            # parametres dans le corps, pas dans l'adresse (banc UAC 14/12 :
+            # HTTP 400 MODEL_REQUIRES_ID avec l'identifiant dans l'adresse seule).
+            data = self._data(await client.request(
+                "GET", "/api/v2/diagnostics/table",
+                params={"id": name}, json={"id": name}))
         entries = data.get("entries") if isinstance(data, dict) else None
         if isinstance(entries, str):
             entries = entries.split()
